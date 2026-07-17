@@ -358,6 +358,14 @@
   CONTROLS.forEach((id) => { const e = cb(id); if (e) e.addEventListener('change', applyVisibility); });
   applyVisibility();
 
+  // Botón "volver al índice": solo tiene sentido en la versión hosteada (con index.html);
+  // en el archivo único offline (file://) no hay índice, así que se oculta.
+  const idxBtn = cb('btn-index');
+  if (idxBtn) {
+    if (location.protocol === 'file:') idxBtn.style.display = 'none';
+    else idxBtn.addEventListener('click', () => { location.href = 'index.html'; });
+  }
+
   // Botones de vista / reset / export / resumen / compartir
   bindBtn('view-axial', () => setView('axial')); bindBtn('view-coronal', () => setView('coronal'));
   bindBtn('view-sagital', () => setView('sagital')); bindBtn('view-reset', () => setView('reset'));
