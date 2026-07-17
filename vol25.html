@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mapa 3D de biopsia — DEMO-VOL-25</title>
+<style>
+  :root { --panel: rgba(20,26,34,0.86); --edge: #2a3441; --ink: #e7edf3; --muted: #8fa0b2; --accent: #4c8dff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e1116; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #viewer { position: fixed; inset: 0; }
+  #viewer canvas { display: block; touch-action: none; cursor: grab; }
+
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--edge);
+    border-radius: 12px; backdrop-filter: blur(6px); }
+  button { font: inherit; color: var(--ink); background: rgba(40,50,64,0.6); border: 1px solid var(--edge);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: #3d4a5c; background: rgba(52,64,82,0.7); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  #header { top: 12px; left: 12px; padding: 12px 16px; max-width: 46vw; }
+  #header h1 { margin: 0 0 2px; font-size: 15px; font-weight: 650; letter-spacing: .2px; }
+  #header .sub { font-size: 12px; color: var(--muted); }
+  #header .cid { font-variant-numeric: tabular-nums; color: #cfe0ff; }
+
+  #toolbar { top: 12px; left: 50%; transform: translateX(-50%); padding: 7px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #toolbar button { padding: 6px 11px; font-size: 12.5px; }
+
+  #share-menu { top: 58px; left: 50%; transform: translateX(-50%); padding: 8px; display: none;
+    flex-direction: column; gap: 6px; width: 236px; z-index: 12; }
+  #share-menu.open { display: flex; }
+  #share-menu button { text-align: left; }
+  #share-menu .sh-hint { font-size: 11px; color: var(--muted); padding: 2px 4px; line-height: 1.35; }
+
+  #toast { bottom: 70px; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 12.5px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; max-width: 80vw; text-align: center; }
+  #toast.show { opacity: 1; }
+
+  #menu-btn { top: 12px; right: 12px; padding: 8px 12px; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 6px; }
+  #menu { top: 54px; right: 12px; padding: 12px 14px; width: 216px; display: none; max-height: 78vh; overflow-y: auto; }
+  #menu.open { display: block; }
+  #menu h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+  #menu .grp { margin-bottom: 10px; }
+  #menu label { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; cursor: pointer; }
+  #menu input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  #menu .sep { height: 1px; background: var(--edge); margin: 8px 0; }
+
+  #legend { bottom: 12px; left: 12px; padding: 12px 14px; font-size: 12.5px; line-height: 1.5; }
+  #legend .row { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+  .dot.pos { background: #e23b2e; } .dot.neg { background: #2fae5f; } .dot.les { background: #ff8c1a; opacity: .8; border-radius: 40% 55% 45% 60%; }
+  .dia { width: 12px; height: 12px; background: #2fae5f; transform: rotate(45deg); display: inline-block; flex: 0 0 auto; }
+  #legend .stats { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--edge); color: var(--muted); font-variant-numeric: tabular-nums; }
+  #legend .stats b { color: var(--ink); }
+
+  #clinical { bottom: 12px; right: 12px; width: 300px; max-width: 44vw; padding: 10px 12px; }
+  #clinical h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+  #clinical table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #clinical th, #clinical td { text-align: right; padding: 3px 4px; border-bottom: 1px solid rgba(42,52,65,0.6); }
+  #clinical th:first-child, #clinical td:first-child { text-align: left; }
+  #clinical td.pos { color: #ff6b5e; font-weight: 650; }
+  #clinical tr.sys td { color: var(--muted); }
+
+  /* --- Tarjeta de resumen del caso (ateneo) --- */
+  #summary { top: 92px; left: 12px; width: 330px; max-width: 88vw; max-height: 74vh; overflow-y: auto;
+    padding: 14px 16px; display: none; z-index: 14; }
+  #summary.open { display: block; }
+  #summary .sm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  #summary .sm-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 600; }
+  #summary #sm-close { padding: 2px 9px; }
+  #summary .sm-params { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12.5px;
+    margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+  #summary .sm-params .k { color: var(--muted); }
+  #summary .sm-cs { padding: 9px 11px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  #summary .sm-cs.yes { background: rgba(226,59,46,0.15); border: 1px solid rgba(226,59,46,0.5); color: #ff8b80; }
+  #summary .sm-cs.no { background: rgba(47,174,95,0.13); border: 1px solid rgba(47,174,95,0.45); color: #7fe0a8; }
+  #summary .sm-sec { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 12px 0 4px; }
+  #summary ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+  #summary li { margin-bottom: 4px; }
+
+  #tooltip { position: fixed; display: none; background: rgba(12,16,22,0.96); border: 1px solid var(--edge);
+    border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 220px; pointer-events: none; z-index: 10; }
+  .muted { color: var(--muted); font-size: 11.5px; }
+
+  #fallback-note { display: none; bottom: 132px; left: 12px; max-width: 260px; padding: 9px 11px; font-size: 11.5px; color: #ffd873; }
+
+  @media (max-width: 720px) {
+    #header { max-width: 60vw; }
+    #clinical { display: none; }
+    #toolbar { top: auto; bottom: 12px; }
+    #legend { bottom: 62px; }
+    #fallback-note { bottom: 182px; }
+  }
+</style>
+</head>
+<body>
+  <div id="viewer"></div>
+
+  <div id="header" class="panel">
+    <h1>Mapa 3D de biopsia prostática por fusión</h1>
+    <div class="sub">Caso <span class="cid" id="case-id">—</span> · vista esquemática (sectores de Ginsburg)</div>
+  </div>
+
+  <div id="toolbar" class="panel">
+    <button id="view-coronal" title="Vista frontal">Coronal</button>
+    <button id="view-sagital" title="Vista lateral">Sagital</button>
+    <button id="view-axial" title="Vista superior">Axial</button>
+    <button id="view-reset" title="Vista por defecto">Reset</button>
+    <button id="btn-summary" title="Resumen del caso">▤ Resumen</button>
+    <button id="btn-share" title="Compartir / enviar">⤴ Compartir</button>
+    <button id="btn-export" title="Descargar imagen PNG">⤓ Exportar</button>
+  </div>
+
+  <div id="share-menu" class="panel">
+    <button id="sh-img" title="Compartir una imagen del render">⤴ Compartir imagen</button>
+    <button id="sh-html" title="Compartir el render 3D interactivo">⤴ Enviar interactivo (HTML)</button>
+    <div class="sh-hint">Abre el menú del dispositivo (WhatsApp, mail, AirDrop…). En PC se descarga el archivo para que lo adjuntes.</div>
+  </div>
+
+  <div id="summary" class="panel">
+    <div class="sm-head"><h2>Resumen del caso</h2><button id="sm-close" title="Cerrar">✕</button></div>
+    <div id="summary-body"></div>
+  </div>
+
+  <div id="toast" class="panel"></div>
+
+  <div id="menu-btn" class="panel">☰ Capas y etiquetas</div>
+  <div id="menu" class="panel">
+    <div class="grp">
+      <h2>Etiquetas</h2>
+      <label><input type="checkbox" id="tg-orient" checked> Orientación (Base/Ápex…)</label>
+      <label><input type="checkbox" id="tg-lbl-les" checked> Nombres de lesiones (L1…)</label>
+      <label><input type="checkbox" id="tg-lbl-core"> Nombres de cores (C01…)</label>
+      <label><input type="checkbox" id="tg-lbl-sector"> Códigos de sector</label>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <h2>Elementos</h2>
+      <label><input type="checkbox" id="tg-pos" checked> Muestras positivas</label>
+      <label><input type="checkbox" id="tg-neg" checked> Muestras negativas</label>
+      <label><input type="checkbox" id="tg-dir" checked> Cores dirigidos</label>
+      <label><input type="checkbox" id="tg-les" checked> Lesiones RM</label>
+      <label><input type="checkbox" id="tg-highlight" checked> Resaltar sector con cáncer</label>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <h2>Anatomía</h2>
+      <label><input type="checkbox" id="tg-zonas" checked> Zonas PZ / TZ</label>
+      <label><input type="checkbox" id="tg-uretra" checked> Uretra</label>
+      <label><input type="checkbox" id="tg-refs" checked> Referencias de sector</label>
+      <label><input type="checkbox" id="tg-clip"> Corte (ver interior)</label>
+    </div>
+  </div>
+
+  <div id="legend" class="panel">
+    <div class="row"><span class="dot pos"></span> Muestra positiva (cáncer)</div>
+    <div class="row"><span class="dot neg"></span> Muestra negativa</div>
+    <div class="row"><span class="dia"></span> Core dirigido a lesión</div>
+    <div class="row"><span class="dot les"></span> Lesión RM (color = PI-RADS)</div>
+    <div class="stats">Positivas <b id="stat-pos">0</b> · Negativas <b id="stat-neg">0</b> · Lesiones <b id="stat-les">0</b></div>
+  </div>
+
+  <div id="clinical" class="panel">
+    <h2>Hallazgos por lesión</h2>
+    <table>
+      <thead><tr><th>Lesión</th><th>RM</th><th>Cores</th><th>Pos.</th><th>Gleason</th></tr></thead>
+      <tbody id="clin-body"></tbody>
+    </table>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="fallback-note" class="panel"></div>
+
+  <script>window.CASE_DATA = {"case_id": "DEMO-VOL-25", "esquema": "GINSBURG", "prostate": {"volume_cc": 25}, "clinical": {"age": 66, "psa": 7.4, "psa_density": 0.3}, "notes": ["PSA en ascenso; RM con lesión índice PI-RADS 4 en PZ medio derecha (L1).", "Biopsia transperineal por fusión, protocolo Ginsburg (18 sistemáticos + dirigidos).", "Concordancia radio-patológica: L1 positiva, Gleason 3+4 (ISUP 2) → csPCa.", "Foco sistemático positivo en base izquierda (Gleason 3+3) fuera de lesión.", "Densidad de PSA 0,17 apoya la significancia clínica."], "lesions": [{"label": "L1", "index": true, "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "pirads": 4, "diam_mm": 11}, {"label": "L2", "index": false, "zona": "TZ", "lat": "I", "nivel": "Base", "sector_code": "TZ-a-L", "pirads": 5, "diam_mm": 14}], "cores": [{"label": "C01", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Base", "sector_code": "PZ-Base-pm-R", "target": null, "length_mm": 12}, {"label": "C02", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Base", "sector_code": "PZ-Base-pm-R", "target": null, "length_mm": 12}, {"label": "C03", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Base", "sector_code": "PZ-Base-pl-R", "target": null, "length_mm": 12}, {"label": "C04", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Base", "sector_code": "PZ-Base-pl-R", "target": null, "length_mm": 12}, {"label": "C05", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Base", "sector_code": "PZ-Base-pm-L", "target": null, "length_mm": 12}, {"label": "C06", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Base", "sector_code": "PZ-Base-pm-L", "target": null, "length_mm": 12}, {"label": "C07", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Base", "sector_code": "PZ-Base-pl-L", "target": null, "length_mm": 12}, {"label": "C08", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Base", "sector_code": "PZ-Base-pl-L", "target": null, "length_mm": 12}, {"label": "C09", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pm-R", "target": null, "length_mm": 12}, {"label": "C10", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pm-R", "target": null, "length_mm": 12}, {"label": "C11", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "target": null, "length_mm": 12}, {"label": "C12", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "target": null, "length_mm": 12}, {"label": "C13", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Medio", "sector_code": "PZ-Medio-pm-L", "target": null, "length_mm": 12}, {"label": "C14", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Medio", "sector_code": "PZ-Medio-pm-L", "target": null, "length_mm": 12}, {"label": "C15", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Medio", "sector_code": "PZ-Medio-pl-L", "target": null, "length_mm": 12}, {"label": "C16", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Medio", "sector_code": "PZ-Medio-pl-L", "target": null, "length_mm": 12}, {"label": "C17", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Apex", "sector_code": "PZ-Apex-pm-R", "target": null, "length_mm": 12}, {"label": "C18", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Apex", "sector_code": "PZ-Apex-pm-R", "target": null, "length_mm": 12}, {"label": "C19", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Apex", "sector_code": "PZ-Apex-pl-R", "target": null, "length_mm": 12}, {"label": "C20", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Apex", "sector_code": "PZ-Apex-pl-R", "target": null, "length_mm": 12}, {"label": "C21", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Apex", "sector_code": "PZ-Apex-pm-L", "target": null, "length_mm": 12}, {"label": "C22", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Apex", "sector_code": "PZ-Apex-pm-L", "target": null, "length_mm": 12}, {"label": "C23", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Apex", "sector_code": "PZ-Apex-pl-L", "target": null, "length_mm": 12}, {"label": "C24", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Apex", "sector_code": "PZ-Apex-pl-L", "target": null, "length_mm": 12}, {"label": "C25", "tipo": "dirigido", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "target": "L1", "length_mm": 15}, {"label": "C26", "tipo": "dirigido", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "target": "L1", "length_mm": 15}, {"label": "C27", "tipo": "dirigido", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pl-R", "target": "L1", "length_mm": 15}, {"label": "C28", "tipo": "dirigido", "zona": "TZ", "lat": "I", "nivel": "Base", "sector_code": "TZ-a-L", "target": "L2", "length_mm": 15}, {"label": "C29", "tipo": "dirigido", "zona": "TZ", "lat": "I", "nivel": "Base", "sector_code": "TZ-a-L", "target": "L2", "length_mm": 15}, {"label": "C30", "tipo": "dirigido", "zona": "TZ", "lat": "I", "nivel": "Base", "sector_code": "TZ-a-L", "target": "L2", "length_mm": 15}, {"label": "C31", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Base", "sector_code": "PZ-Base-pa-R", "target": null, "length_mm": 12}, {"label": "C32", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Base", "sector_code": "PZ-Base-pa-L", "target": null, "length_mm": 12}, {"label": "C33", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Medio", "sector_code": "PZ-Medio-pa-R", "target": null, "length_mm": 12}, {"label": "C34", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Medio", "sector_code": "PZ-Medio-pa-L", "target": null, "length_mm": 12}, {"label": "C35", "tipo": "sistematico", "zona": "PZ", "lat": "D", "nivel": "Apex", "sector_code": "PZ-Apex-pa-R", "target": null, "length_mm": 12}, {"label": "C36", "tipo": "sistematico", "zona": "PZ", "lat": "I", "nivel": "Apex", "sector_code": "PZ-Apex-pa-L", "target": null, "length_mm": 12}, {"label": "C37", "tipo": "sistematico", "zona": "TZ", "lat": "D", "nivel": "Medio", "sector_code": "TZ-a-R", "target": null, "length_mm": 12}, {"label": "C38", "tipo": "sistematico", "zona": "TZ", "lat": "I", "nivel": "Medio", "sector_code": "TZ-a-L", "target": null, "length_mm": 12}, {"label": "C39", "tipo": "sistematico", "zona": "TZ", "lat": "D", "nivel": "Base", "sector_code": "TZ-b-R", "target": null, "length_mm": 12}, {"label": "C40", "tipo": "sistematico", "zona": "TZ", "lat": "I", "nivel": "Base", "sector_code": "TZ-b-L", "target": null, "length_mm": 12}], "pathology_granularity": "per_core", "pathology": [{"cil": "C01", "cancer": false}, {"cil": "C02", "cancer": false}, {"cil": "C03", "cancer": false}, {"cil": "C04", "cancer": false}, {"cil": "C05", "cancer": false}, {"cil": "C06", "cancer": false}, {"cil": "C07", "cancer": true, "gleason": "3+3", "isup": 1}, {"cil": "C08", "cancer": false}, {"cil": "C09", "cancer": false}, {"cil": "C10", "cancer": false}, {"cil": "C11", "cancer": true, "gleason": "3+3", "isup": 1}, {"cil": "C12", "cancer": false}, {"cil": "C13", "cancer": false}, {"cil": "C14", "cancer": false}, {"cil": "C15", "cancer": false}, {"cil": "C16", "cancer": false}, {"cil": "C17", "cancer": false}, {"cil": "C18", "cancer": false}, {"cil": "C19", "cancer": false}, {"cil": "C20", "cancer": false}, {"cil": "C21", "cancer": false}, {"cil": "C22", "cancer": false}, {"cil": "C23", "cancer": false}, {"cil": "C24", "cancer": false}, {"cil": "C25", "cancer": true, "gleason": "3+4", "isup": 2}, {"cil": "C26", "cancer": false}, {"cil": "C27", "cancer": false}, {"cil": "C28", "cancer": true, "gleason": "4+3", "isup": 3}, {"cil": "C29", "cancer": false}, {"cil": "C30", "cancer": false}, {"cil": "C31", "cancer": false}, {"cil": "C32", "cancer": false}, {"cil": "C33", "cancer": false}, {"cil": "C34", "cancer": false}, {"cil": "C35", "cancer": false}, {"cil": "C36", "cancer": false}, {"cil": "C37", "cancer": false}, {"cil": "C38", "cancer": false}, {"cil": "C39", "cancer": false}, {"cil": "C40", "cancer": false}]};</script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script src="sectors.js"></script>
+  <script src="prostate.js"></script>
+  <script src="render.js"></script>
+</body>
+</html>
