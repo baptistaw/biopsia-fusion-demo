@@ -379,7 +379,6 @@
   const shareMenu = cb('share-menu');
   bindBtn('btn-share', () => { if (shareMenu) shareMenu.classList.toggle('open'); });
   bindBtn('sh-img', shareImage);
-  bindBtn('sh-html', shareInteractive);
 
   function exportPNG() {
     renderer.render(scene, camera);
@@ -433,30 +432,6 @@
         toast('Imagen descargada — adjuntala en tu mensaje.');
       }
     }, 'image/png');
-  }
-
-  function shareInteractive() {
-    if (shareMenu) shareMenu.classList.remove('open');
-    const blob = new Blob([cleanHTML()], { type: 'text/html' });
-    const file = new File([blob], `biopsia_${(CASE.case_id || 'caso')}.html`, { type: 'text/html' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: `Biopsia ${CASE.case_id || ''}`, text: 'Mapa 3D interactivo de biopsia prostática por fusión' }).catch(() => {});
-    } else {
-      downloadBlob(blob, file.name);
-      toast('Archivo interactivo descargado — envialo por mail/WhatsApp.');
-    }
-  }
-
-  // Reconstruye un HTML limpio y autocontenido a partir del DOM actual
-  // (quita el canvas y estados de UI; los scripts inline se re-ejecutan al abrir).
-  function cleanHTML() {
-    const root = document.documentElement.cloneNode(true);
-    const q = (s) => root.querySelector(s);
-    const v = q('#viewer'); if (v) v.innerHTML = '';
-    const tt = q('#tooltip'); if (tt) { tt.style.display = 'none'; tt.innerHTML = ''; }
-    ['#menu', '#share-menu', '#summary'].forEach((s) => { const e = q(s); if (e) e.classList.remove('open'); });
-    const ts = q('#toast'); if (ts) { ts.classList.remove('show'); ts.textContent = ''; }
-    return '<!doctype html>\n' + root.outerHTML;
   }
 
   // ---------- Resize + loop ----------
